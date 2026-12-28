@@ -96,8 +96,10 @@ case ":${PATH}:" in
         say ""
         say "${INSTALL_DIR} is not in your PATH yet. Add it to your shell rc:"
         say ""
-        say "  # bash / zsh / fish users, add to ~/.bashrc, ~/.zshrc or ~/.config/fish/config.fish:"
+        say "  # bash / zsh (add to ~/.bashrc or ~/.zshrc):"
         say "  export PATH=\"${INSTALL_DIR}:\$PATH\""
+        say "  # fish (add to ~/.config/fish/config.fish):"
+        say "  fish_add_path \"${INSTALL_DIR}\""
         say ""
         say "then open a new terminal and run:  clockey"
         ;;
