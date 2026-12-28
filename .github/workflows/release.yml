@@ -1,0 +1,65 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build & publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+
+      - name: Vet & test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build release binaries
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          build() {
+            name="$1"; goarch="$2"; goarm="${3:-}"
+            out="dist/clockey-linux-${name}"
+            echo "→ ${out}"
+            if [ -n "${goarm}" ]; then
+              CGO_ENABLED=0 GOOS=linux GOARCH="${goarch}" GOARM="${goarm}" \
+                go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "${out}" .
+            else
+              CGO_ENABLED=0 GOOS=linux GOARCH="${goarch}" \
+                go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "${out}" .
+            fi
+            (cd dist && sha256sum "clockey-linux-${name}" > "clockey-linux-${name}.sha256")
+          }
+          build amd64 amd64
+          build arm64 arm64
+          build armv7 arm 7
+          build 386 386
+          (cd dist && cat *.sha256 > checksums.txt)
+          echo "--- build output ---"
+          ls -la dist
+          file dist/clockey-linux-* || true
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/* \
+              --title "clockey ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
+          gh release view "${GITHUB_REF_NAME}" --json url,assets --jq '.url, (.assets[].name)'
